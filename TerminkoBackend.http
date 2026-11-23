@@ -1,4 +1,4 @@
-@TerminkoBackend_HostAddress = http://localhost:5029
+@TerminkoBackend_HostAddress = http://localhost:5123
 
 GET {{TerminkoBackend_HostAddress}}/openapi/v1.json
 Accept: application/json

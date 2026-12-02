@@ -44,3 +44,44 @@ POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/leave
 X-User-Email: marko@test.com
 
 ###
+
+### Admin adds a weekly schedule (sessions for the next 14 days are created right away)
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "dayOfWeek": "Tuesday",
+  "startTime": "20:00",
+  "durationMinutes": 90,
+  "location": "Sports hall Trnsko",
+  "capacity": 12
+}
+
+### Schedules of the group
+GET {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules
+X-User-Email: ivan@test.com
+
+### Admin changes the schedule (paste the schedule id)
+@scheduleId = 00000000-0000-0000-0000-000000000000
+PUT {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules/{{scheduleId}}
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "dayOfWeek": "Tuesday",
+  "startTime": "20:00",
+  "durationMinutes": 90,
+  "location": "Sports hall Trnsko",
+  "capacity": 10
+}
+
+### Admin pauses the schedule
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules/{{scheduleId}}/deactivate
+X-User-Email: ivan@test.com
+
+### Admin resumes the schedule
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules/{{scheduleId}}/activate
+X-User-Email: ivan@test.com
+
+###

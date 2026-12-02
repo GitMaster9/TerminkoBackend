@@ -144,6 +144,27 @@ public class Session
         Status = SessionStatus.Cancelled;
     }
 
+    /// <summary>
+    /// Copies new details from the weekly schedule to this upcoming session.
+    /// Sign-ups are kept; a lower capacity moves the last confirmed players to the waiting list.
+    /// </summary>
+    public void UpdateDetails(TimeSpan duration, string location, int capacity, DateTime utcNow)
+    {
+        EnsureOpen(utcNow);
+        Duration = ValidateDuration(duration);
+        Location = ValidateLocation(location);
+        Capacity = ValidateCapacity(capacity);
+    }
+
+    /// <summary>
+    /// Unlinks the session from its schedule (it becomes a one-off). Used when the schedule
+    /// moves to another day/time, so the old session doesn't block the generator.
+    /// </summary>
+    public void DetachFromSchedule()
+    {
+        ScheduleId = null;
+    }
+
     // ---- Rules ----
 
     private void EnsureOpen(DateTime utcNow)

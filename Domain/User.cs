@@ -23,6 +23,9 @@ public class User
 
     public void Rename(string displayName) => SetDisplayName(displayName);
 
+    /// <summary>The form emails are stored in, so lookups match "Ivan@Mail.com" and "ivan@mail.com".</summary>
+    public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
     private void SetDisplayName(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
@@ -40,7 +43,7 @@ public class User
         if (string.IsNullOrWhiteSpace(email))
             throw new ArgumentException("Email must not be empty.", nameof(email));
 
-        string normalized = email.Trim().ToLowerInvariant();
+        string normalized = NormalizeEmail(email);
         if (normalized.Length > EmailMaxLength || !normalized.Contains('@'))
             throw new ArgumentException("Email is not valid.", nameof(email));
 

@@ -5,11 +5,6 @@ Accept: application/json
 
 ###
 
-GET {{TerminkoBackend_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
-
 GET {{TerminkoBackend_HostAddress}}/me
 Accept: application/json
 X-User-Email: ivan@test.com

@@ -1,13 +1,20 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using TerminkoBackend.Infrastructure.Auth;
+using TerminkoBackend.Infrastructure.Errors;
 using TerminkoBackend.Infrastructure.Jobs;
 using TerminkoBackend.Infrastructure.Persistence;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    // Enums as text in JSON: "role": "Admin" instead of "role": 1.
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<AppExceptionHandler>();
 
 builder.Services.AddOpenApi();
 
@@ -33,6 +40,8 @@ builder.Services.AddScoped<SessionGenerator>();
 builder.Services.AddHostedService<SessionGeneratorJob>();
 
 WebApplication app = builder.Build();
+
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {

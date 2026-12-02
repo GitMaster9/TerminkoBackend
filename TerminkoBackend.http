@@ -10,3 +10,37 @@ Accept: application/json
 X-User-Email: ivan@test.com
 
 ###
+
+### Create a group (Ivan becomes admin)
+POST {{TerminkoBackend_HostAddress}}/groups
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "name": "Tuesday football",
+  "timeZoneId": "Europe/Zagreb"
+}
+
+### My groups
+GET {{TerminkoBackend_HostAddress}}/groups
+X-User-Email: ivan@test.com
+
+### Group details (paste the id from the create response)
+@groupId = 00000000-0000-0000-0000-000000000000
+GET {{TerminkoBackend_HostAddress}}/groups/{{groupId}}
+X-User-Email: ivan@test.com
+
+### Marko joins with the invite code (paste it from the create response)
+POST {{TerminkoBackend_HostAddress}}/groups/join
+Content-Type: application/json
+X-User-Email: marko@test.com
+
+{
+  "inviteCode": "PASTE_CODE"
+}
+
+### Marko leaves
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/leave
+X-User-Email: marko@test.com
+
+###

@@ -3,27 +3,22 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TerminkoBackend.Domain;
 using TerminkoBackend.Infrastructure.Auth;
-using TerminkoBackend.Infrastructure.Jobs;
 using TerminkoBackend.Infrastructure.Persistence;
 
 namespace TerminkoBackend.Features.Schedules;
 
 /// <summary>
-/// Weekly schedules of a group. Members can read them, admins can change them.
-/// Every change is applied to the group's upcoming sessions right away
-/// (see <see cref="SyncUpcomingSessionsAsync"/>), and missing sessions are generated
-/// immediately instead of waiting for the hourly job.
+/// Weekly schedules of a group: templates an admin opens sessions from
+/// (POST /groups/{groupId}/sessions/from-schedule). Members can read them, admins can change them.
+/// Changing or pausing a schedule doesn't touch sessions that are already open;
+/// it only affects sessions opened afterwards.
 /// </summary>
 [ApiController]
 [Authorize]
 [Route("groups/{groupId:guid}/schedules")]
-public class SchedulesController(
-    AppDbContext db,
-    ICurrentUser currentUser,
-    SessionGenerator sessionGenerator,
-    TimeProvider timeProvider) : ControllerBase
+public class SchedulesController(AppDbContext db, ICurrentUser currentUser) : ControllerBase
 {
-    /// <summary>All schedules of the group, including inactive ones, Monday first.</summary>
+    /// <summary>All schedules of the group, including paused ones, Monday first.</summary>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ScheduleResponse>>> GetAll(Guid groupId, CancellationToken cancellationToken)
     {
@@ -54,7 +49,7 @@ public class SchedulesController(
         return schedule is null ? ScheduleNotFound() : ScheduleResponse.From(schedule);
     }
 
-    /// <summary>Admin: adds a weekly schedule. Its upcoming sessions are created immediately.</summary>
+    /// <summary>Admin: adds a weekly schedule. No sessions are created until an admin opens one.</summary>
     [HttpPost]
     public async Task<ActionResult<ScheduleResponse>> Create(Guid groupId, ScheduleRequest request, CancellationToken cancellationToken)
     {
@@ -75,16 +70,10 @@ public class SchedulesController(
         db.Schedules.Add(schedule);
         await db.SaveChangesAsync(cancellationToken);
 
-        await sessionGenerator.GenerateAsync(schedule.Id, cancellationToken);
-
         return CreatedAtAction(nameof(Get), new { groupId, scheduleId = schedule.Id }, ScheduleResponse.From(schedule));
     }
 
-    /// <summary>
-    /// Admin: changes the schedule. Upcoming sessions follow the change:
-    /// same day and time → updated in place, sign-ups kept;
-    /// different day or time → empty sessions are replaced, sessions with sign-ups are cancelled.
-    /// </summary>
+    /// <summary>Admin: changes the schedule. Sessions already open keep their own details.</summary>
     [HttpPut("{scheduleId:guid}")]
     public async Task<ActionResult<ScheduleResponse>> Update(Guid groupId, Guid scheduleId, ScheduleRequest request, CancellationToken cancellationToken)
     {
@@ -98,8 +87,6 @@ public class SchedulesController(
         if (schedule is null)
             return ScheduleNotFound();
 
-        bool startChanged = schedule.DayOfWeek != request.DayOfWeek || schedule.StartTime != request.StartTime;
-
         schedule.Update(
             request.DayOfWeek,
             request.StartTime,
@@ -107,109 +94,42 @@ public class SchedulesController(
             request.Location,
             request.Capacity);
 
-        await SyncUpcomingSessionsAsync(schedule, startChanged, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-
-        if (schedule.IsActive)
-            await sessionGenerator.GenerateAsync(schedule.Id, cancellationToken);
-
         return ScheduleResponse.From(schedule);
     }
 
-    /// <summary>
-    /// Admin: stops the schedule (e.g. summer break). Upcoming sessions nobody signed up for are removed;
-    /// sessions with sign-ups stay, and an admin can cancel them one by one.
-    /// </summary>
+    /// <summary>Admin: pauses the schedule (e.g. summer break): no sessions can be opened from it.</summary>
     [HttpPost("{scheduleId:guid}/deactivate")]
-    public async Task<ActionResult<ScheduleResponse>> Deactivate(Guid groupId, Guid scheduleId, CancellationToken cancellationToken)
-    {
-        Group? group = await LoadGroupAsync(groupId, cancellationToken);
-        if (group is null || !group.IsMember(currentUser.Id))
-            return GroupNotFound();
-        if (!group.IsAdmin(currentUser.Id))
-            return AdminOnly();
+    public async Task<ActionResult<ScheduleResponse>> Deactivate(Guid groupId, Guid scheduleId, CancellationToken cancellationToken) =>
+        await SetActiveAsync(groupId, scheduleId, active: false, cancellationToken);
 
-        Schedule? schedule = await LoadScheduleAsync(groupId, scheduleId, cancellationToken);
-        if (schedule is null)
-            return ScheduleNotFound();
-
-        schedule.Deactivate();
-
-        foreach (Session session in await LoadUpcomingSessionsAsync(schedule.Id, cancellationToken))
-        {
-            if (!HasSignUps(session))
-                db.Sessions.Remove(session);
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        return ScheduleResponse.From(schedule);
-    }
-
-    /// <summary>Admin: resumes the schedule. Its upcoming sessions are created immediately.</summary>
+    /// <summary>Admin: resumes the schedule.</summary>
     [HttpPost("{scheduleId:guid}/activate")]
-    public async Task<ActionResult<ScheduleResponse>> Activate(Guid groupId, Guid scheduleId, CancellationToken cancellationToken)
-    {
-        Group? group = await LoadGroupAsync(groupId, cancellationToken);
-        if (group is null || !group.IsMember(currentUser.Id))
-            return GroupNotFound();
-        if (!group.IsAdmin(currentUser.Id))
-            return AdminOnly();
-
-        Schedule? schedule = await LoadScheduleAsync(groupId, scheduleId, cancellationToken);
-        if (schedule is null)
-            return ScheduleNotFound();
-
-        schedule.Activate();
-        await db.SaveChangesAsync(cancellationToken);
-
-        await sessionGenerator.GenerateAsync(schedule.Id, cancellationToken);
-
-        return ScheduleResponse.From(schedule);
-    }
-
-    // ---- Keeping upcoming sessions in line with the schedule ----
-
-    private async Task SyncUpcomingSessionsAsync(Schedule schedule, bool startChanged, CancellationToken cancellationToken)
-    {
-        DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
-
-        foreach (Session session in await LoadUpcomingSessionsAsync(schedule.Id, cancellationToken))
-        {
-            if (!startChanged)
-            {
-                // Same day and time: just copy the new details, sign-ups stay.
-                session.UpdateDetails(schedule.Duration, schedule.Location, schedule.Capacity, utcNow);
-            }
-            else if (!HasSignUps(session))
-            {
-                // Nobody signed up: remove it, the generator creates the session at the new time.
-                db.Sessions.Remove(session);
-            }
-            else
-            {
-                // Players signed up for that day and time: don't move them silently.
-                // Cancel it and unlink it, so it doesn't block the new session.
-                session.Cancel();
-                session.DetachFromSchedule();
-            }
-        }
-    }
-
-    private Task<List<Session>> LoadUpcomingSessionsAsync(Guid scheduleId, CancellationToken cancellationToken)
-    {
-        DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
-
-        return db.Sessions
-            .Include(s => s.Registrations)
-            .Where(s => s.ScheduleId == scheduleId
-                        && s.Status == SessionStatus.Scheduled
-                        && s.StartsAtUtc > utcNow)
-            .ToListAsync(cancellationToken);
-    }
-
-    private static bool HasSignUps(Session session) => session.Registrations.Any(r => r.IsActive);
+    public async Task<ActionResult<ScheduleResponse>> Activate(Guid groupId, Guid scheduleId, CancellationToken cancellationToken) =>
+        await SetActiveAsync(groupId, scheduleId, active: true, cancellationToken);
 
     // ---- Helpers ----
+
+    private async Task<ActionResult<ScheduleResponse>> SetActiveAsync(Guid groupId, Guid scheduleId, bool active, CancellationToken cancellationToken)
+    {
+        Group? group = await LoadGroupAsync(groupId, cancellationToken);
+        if (group is null || !group.IsMember(currentUser.Id))
+            return GroupNotFound();
+        if (!group.IsAdmin(currentUser.Id))
+            return AdminOnly();
+
+        Schedule? schedule = await LoadScheduleAsync(groupId, scheduleId, cancellationToken);
+        if (schedule is null)
+            return ScheduleNotFound();
+
+        if (active)
+            schedule.Activate();
+        else
+            schedule.Deactivate();
+
+        await db.SaveChangesAsync(cancellationToken);
+        return ScheduleResponse.From(schedule);
+    }
 
     private Task<Group?> LoadGroupAsync(Guid groupId, CancellationToken cancellationToken) =>
         db.Groups

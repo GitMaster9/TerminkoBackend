@@ -45,7 +45,7 @@ X-User-Email: marko@test.com
 
 ###
 
-### Admin adds a weekly schedule (sessions for the next 14 days are created right away)
+### Admin adds a weekly schedule (a template: no sessions are created yet)
 POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules
 Content-Type: application/json
 X-User-Email: ivan@test.com
@@ -85,6 +85,38 @@ POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules/{{scheduleId}}
 X-User-Email: ivan@test.com
 
 ###
+
+### Admin opens the next Tuesday session from the schedule (members can now sign up)
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/from-schedule
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "scheduleId": "{{scheduleId}}"
+}
+
+### Admin opens a specific week from the schedule
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/from-schedule
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "scheduleId": "{{scheduleId}}",
+  "date": "2026-12-15"
+}
+
+### Admin opens a one-off session (not from a schedule)
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "date": "2026-12-19",
+  "startTime": "18:00",
+  "durationMinutes": 120,
+  "location": "Sports hall Trnsko",
+  "capacity": 14
+}
 
 ### Upcoming sessions of the group
 GET {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions

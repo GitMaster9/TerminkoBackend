@@ -9,7 +9,8 @@ namespace TerminkoBackend.Features.Sessions;
 
 /// <summary>
 /// Sessions of a group: the line-up with the waiting list, signing up and cancelling.
-/// Only group members can see or join sessions; admins can cancel a session or change its capacity.
+/// Sessions exist only once an admin opens them (from a weekly schedule or as a one-off);
+/// nothing is created automatically. Admins can also cancel a session or change its capacity.
 /// </summary>
 [ApiController]
 [Authorize]
@@ -72,6 +73,52 @@ public class SessionsController(
 
         SessionDetailsResponse? details = await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken);
         return details is null ? SessionNotFound() : details;
+    }
+
+    /// <summary>
+    /// Admin: opens the session of a weekly schedule, so members can sign up.
+    /// Without a date it opens the next one that hasn't started yet.
+    /// </summary>
+    [HttpPost("from-schedule")]
+    public async Task<ActionResult<SessionDetailsResponse>> OpenFromSchedule(Guid groupId, OpenFromScheduleRequest request, CancellationToken cancellationToken)
+    {
+        GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
+        if (access is null)
+            return GroupNotFound();
+        if (!access.IsAdmin)
+            return AdminOnly();
+
+        Schedule? schedule = await db.Schedules
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == request.ScheduleId && s.GroupId == groupId, cancellationToken);
+        if (schedule is null)
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: "Schedule not found.");
+
+        DateOnly date = request.Date ?? schedule.GetNextDate(UtcNow(), access.TimeZone);
+        Session session = schedule.CreateSession(date, access.TimeZone);
+
+        return await OpenAsync(groupId, session, access.TimeZone, cancellationToken);
+    }
+
+    /// <summary>Admin: opens a one-off session (e.g. an extra game before the holidays).</summary>
+    [HttpPost]
+    public async Task<ActionResult<SessionDetailsResponse>> OpenOneOff(Guid groupId, OpenOneOffSessionRequest request, CancellationToken cancellationToken)
+    {
+        GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
+        if (access is null)
+            return GroupNotFound();
+        if (!access.IsAdmin)
+            return AdminOnly();
+
+        Session session = new(
+            groupId,
+            scheduleId: null,
+            GroupTime.ToUtc(request.Date, request.StartTime, access.TimeZone),
+            TimeSpan.FromMinutes(request.DurationMinutes),
+            request.Location,
+            request.Capacity);
+
+        return await OpenAsync(groupId, session, access.TimeZone, cancellationToken);
     }
 
     /// <summary>
@@ -157,6 +204,27 @@ public class SessionsController(
         await db.SaveChangesAsync(cancellationToken);
 
         return (await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken))!;
+    }
+
+    // ---- Opening ----
+
+    private async Task<ActionResult<SessionDetailsResponse>> OpenAsync(Guid groupId, Session session, TimeZoneInfo timeZone, CancellationToken cancellationToken)
+    {
+        if (session.StartsAtUtc <= UtcNow())
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "A session can only be opened for a time in the future.");
+
+        // One session per group per start time (this also blocks opening the same week twice).
+        bool exists = await db.Sessions.AnyAsync(
+            s => s.GroupId == groupId && s.StartsAtUtc == session.StartsAtUtc,
+            cancellationToken);
+        if (exists)
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "A session at this time is already open (or was cancelled).");
+
+        db.Sessions.Add(session);
+        await db.SaveChangesAsync(cancellationToken);
+
+        SessionDetailsResponse details = (await LoadDetailsAsync(groupId, session.Id, timeZone, cancellationToken))!;
+        return CreatedAtAction(nameof(Get), new { groupId, sessionId = session.Id }, details);
     }
 
     // ---- Loading ----

@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using TerminkoBackend.Infrastructure.Auth;
 using TerminkoBackend.Infrastructure.Errors;
-using TerminkoBackend.Infrastructure.Jobs;
 using TerminkoBackend.Infrastructure.Persistence;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -32,12 +31,6 @@ builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 
 builder.Services.AddSingleton(TimeProvider.System);
 
-builder.Services.AddOptions<SessionGeneratorOptions>()
-    .Bind(builder.Configuration.GetSection(SessionGeneratorOptions.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-builder.Services.AddScoped<SessionGenerator>();
-builder.Services.AddHostedService<SessionGeneratorJob>();
 
 WebApplication app = builder.Build();
 

@@ -13,6 +13,21 @@ public enum ParticipationStatus
 
 public record ChangeCapacityRequest(int Capacity);
 
+/// <summary>Open a session from a weekly schedule.</summary>
+/// <param name="Date">Local date, e.g. "2026-12-08". Must fall on the schedule's day.
+/// Omit to open the next one that hasn't started yet.</param>
+public record OpenFromScheduleRequest(Guid ScheduleId, DateOnly? Date);
+
+/// <summary>Open a one-off session that isn't part of a weekly schedule.</summary>
+/// <param name="Date">Local date in the group's time zone, e.g. "2026-12-12".</param>
+/// <param name="StartTime">Local time, e.g. "18:00".</param>
+public record OpenOneOffSessionRequest(
+    DateOnly Date,
+    TimeOnly StartTime,
+    int DurationMinutes,
+    string Location,
+    int Capacity);
+
 // ---- Responses ----
 // Times are in the group's time zone with the offset included,
 // e.g. "2026-12-08T20:00:00+01:00", so the app can show them as-is.

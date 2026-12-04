@@ -2,7 +2,8 @@ namespace TerminkoBackend.Domain;
 
 /// <summary>
 /// The weekly pattern of a group, e.g. "every Tuesday at 20:00, 90 min, 12 players".
-/// Times are local to the group's time zone; concrete sessions are created from it.
+/// Times are local to the group's time zone. It is a template: an admin opens
+/// each concrete session from it (nothing is created automatically).
 /// </summary>
 public class Schedule
 {
@@ -46,25 +47,38 @@ public class Schedule
     public void Deactivate() => IsActive = false;
 
     /// <summary>
-    /// Creates the session for the given local date, converting the local start time
-    /// to UTC with the group's time zone (so 20:00 stays 20:00 across DST changes).
+    /// Creates the session for the given local date (the admin "opens" it).
+    /// The local start time is converted to UTC with the group's time zone.
     /// </summary>
     public Session CreateSession(DateOnly localDate, TimeZoneInfo timeZone)
     {
         if (!IsActive)
-            throw new DomainException("Schedule is not active.");
+            throw new DomainException("Schedule is paused. Resume it before opening a session.");
 
         if (localDate.DayOfWeek != DayOfWeek)
             throw new ArgumentException($"{localDate} is not a {DayOfWeek}.", nameof(localDate));
 
-        DateTime localStart = localDate.ToDateTime(StartTime, DateTimeKind.Unspecified);
-
-        // On the night clocks jump forward, e.g. 02:30 doesn't exist: start an hour later.
-        if (timeZone.IsInvalidTime(localStart))
-            localStart = localStart.AddHours(1);
-
-        DateTime startsAtUtc = TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone);
+        DateTime startsAtUtc = GroupTime.ToUtc(localDate, StartTime, timeZone);
 
         return new Session(GroupId, Id, startsAtUtc, Duration, Location, Capacity);
+    }
+
+    /// <summary>
+    /// The next date of this schedule whose session hasn't started yet.
+    /// Today counts if the start time is still ahead.
+    /// </summary>
+    public DateOnly GetNextDate(DateTime utcNow, TimeZoneInfo timeZone)
+    {
+        DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, timeZone));
+
+        // Within 8 days (today .. same weekday next week) there is always one.
+        for (int i = 0; i <= 7; i++)
+        {
+            DateOnly date = today.AddDays(i);
+            if (date.DayOfWeek == DayOfWeek && GroupTime.ToUtc(date, StartTime, timeZone) > utcNow)
+                return date;
+        }
+
+        throw new InvalidOperationException("No upcoming date found.");
     }
 }

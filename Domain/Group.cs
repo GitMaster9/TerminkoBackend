@@ -38,11 +38,15 @@ public class Group
     public void Rename(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
+        {
             throw new ArgumentException("Group name must not be empty.", nameof(name));
+        }
 
         string trimmed = name.Trim();
         if (trimmed.Length > NameMaxLength)
+        {
             throw new ArgumentException($"Group name can have at most {NameMaxLength} characters.", nameof(name));
+        }
 
         Name = trimmed;
     }
@@ -53,7 +57,9 @@ public class Group
         if (string.IsNullOrWhiteSpace(timeZoneId) ||
             timeZoneId.Length > TimeZoneIdMaxLength ||
             !TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out _))
+        {
             throw new ArgumentException($"Unknown time zone '{timeZoneId}'.", nameof(timeZoneId));
+        }
 
         TimeZoneId = timeZoneId;
     }
@@ -67,7 +73,9 @@ public class Group
     public GroupMember AddMember(Guid userId)
     {
         if (IsMember(userId))
+        {
             throw new DomainException("User is already a member of this group.");
+        }
 
         GroupMember member = new(Id, userId, GroupRole.Member);
         _members.Add(member);
@@ -85,10 +93,14 @@ public class Group
     {
         GroupMember member = GetMember(userId);
         if (member.Role == role)
+        {
             return;
+        }
 
         if (role != GroupRole.Admin)
+        {
             EnsureNotLastAdmin(member);
+        }
 
         member.ChangeRole(role);
     }
@@ -100,7 +112,9 @@ public class Group
     private void EnsureNotLastAdmin(GroupMember member)
     {
         if (member.IsAdmin && _members.Count(m => m.IsAdmin) == 1)
+        {
             throw new DomainException("The group must have at least one admin. Promote another member first.");
+        }
     }
 
     private static string GenerateInviteCode() =>

@@ -29,11 +29,15 @@ public class User
     private void SetDisplayName(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
+        {
             throw new ArgumentException("Display name must not be empty.", nameof(displayName));
+        }
 
         string trimmed = displayName.Trim();
         if (trimmed.Length > DisplayNameMaxLength)
+        {
             throw new ArgumentException($"Display name can have at most {DisplayNameMaxLength} characters.", nameof(displayName));
+        }
 
         DisplayName = trimmed;
     }
@@ -41,11 +45,15 @@ public class User
     private void SetEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
+        {
             throw new ArgumentException("Email must not be empty.", nameof(email));
+        }
 
         string normalized = NormalizeEmail(email);
         if (normalized.Length > EmailMaxLength || !normalized.Contains('@'))
+        {
             throw new ArgumentException("Email is not valid.", nameof(email));
+        }
 
         Email = normalized;
     }

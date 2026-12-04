@@ -33,7 +33,9 @@ public class Schedule
     public void Update(DayOfWeek dayOfWeek, TimeOnly startTime, TimeSpan duration, string location, int capacity)
     {
         if (!Enum.IsDefined(dayOfWeek))
+        {
             throw new ArgumentException("Invalid day of week.", nameof(dayOfWeek));
+        }
 
         DayOfWeek = dayOfWeek;
         StartTime = startTime;
@@ -53,10 +55,14 @@ public class Schedule
     public Session CreateSession(DateOnly localDate, TimeZoneInfo timeZone)
     {
         if (!IsActive)
+        {
             throw new DomainException("Schedule is paused. Resume it before opening a session.");
+        }
 
         if (localDate.DayOfWeek != DayOfWeek)
+        {
             throw new ArgumentException($"{localDate} is not a {DayOfWeek}.", nameof(localDate));
+        }
 
         DateTime startsAtUtc = GroupTime.ToUtc(localDate, StartTime, timeZone);
 
@@ -76,7 +82,9 @@ public class Schedule
         {
             DateOnly date = today.AddDays(i);
             if (date.DayOfWeek == DayOfWeek && GroupTime.ToUtc(date, StartTime, timeZone) > utcNow)
+            {
                 return date;
+            }
         }
 
         throw new InvalidOperationException("No upcoming date found.");

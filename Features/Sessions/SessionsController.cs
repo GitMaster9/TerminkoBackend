@@ -27,7 +27,9 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
 
         DateTime utcNow = UtcNow();
         // A session that started up to MaxDuration ago may still be running; the exact check is below.
@@ -69,7 +71,9 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
 
         SessionDetailsResponse? details = await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken);
         return details is null ? SessionNotFound() : details;
@@ -84,15 +88,22 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
+
         if (!access.IsAdmin)
+        {
             return AdminOnly();
+        }
 
         Schedule? schedule = await db.Schedules
             .AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == request.ScheduleId && s.GroupId == groupId, cancellationToken);
         if (schedule is null)
+        {
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Schedule not found.");
+        }
 
         DateOnly date = request.Date ?? schedule.GetNextDate(UtcNow(), access.TimeZone);
         Session session = schedule.CreateSession(date, access.TimeZone);
@@ -106,9 +117,14 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
+
         if (!access.IsAdmin)
+        {
             return AdminOnly();
+        }
 
         Session session = new(
             groupId,
@@ -130,11 +146,15 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
 
         Session? session = await LoadSessionAsync(groupId, sessionId, cancellationToken);
         if (session is null)
+        {
             return SessionNotFound();
+        }
 
         session.Register(currentUser.Id, UtcNow());
         await db.SaveChangesAsync(cancellationToken);
@@ -148,11 +168,15 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
 
         Session? session = await LoadSessionAsync(groupId, sessionId, cancellationToken);
         if (session is null)
+        {
             return SessionNotFound();
+        }
 
         Guid? movedUp = session.Unregister(currentUser.Id, UtcNow());
         await db.SaveChangesAsync(cancellationToken);
@@ -172,13 +196,20 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
+
         if (!access.IsAdmin)
+        {
             return AdminOnly();
+        }
 
         Session? session = await LoadSessionAsync(groupId, sessionId, cancellationToken);
         if (session is null)
+        {
             return SessionNotFound();
+        }
 
         session.Cancel();
         await db.SaveChangesAsync(cancellationToken);
@@ -192,13 +223,20 @@ public class SessionsController(
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
+        {
             return GroupNotFound();
+        }
+
         if (!access.IsAdmin)
+        {
             return AdminOnly();
+        }
 
         Session? session = await LoadSessionAsync(groupId, sessionId, cancellationToken);
         if (session is null)
+        {
             return SessionNotFound();
+        }
 
         session.ChangeCapacity(request.Capacity, UtcNow());
         await db.SaveChangesAsync(cancellationToken);
@@ -211,14 +249,18 @@ public class SessionsController(
     private async Task<ActionResult<SessionDetailsResponse>> OpenAsync(Guid groupId, Session session, TimeZoneInfo timeZone, CancellationToken cancellationToken)
     {
         if (session.StartsAtUtc <= UtcNow())
+        {
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "A session can only be opened for a time in the future.");
+        }
 
         // One session per group per start time (this also blocks opening the same week twice).
         bool exists = await db.Sessions.AnyAsync(
             s => s.GroupId == groupId && s.StartsAtUtc == session.StartsAtUtc,
             cancellationToken);
         if (exists)
+        {
             return Problem(statusCode: StatusCodes.Status409Conflict, title: "A session at this time is already open (or was cancelled).");
+        }
 
         db.Sessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
@@ -242,7 +284,9 @@ public class SessionsController(
             .SingleOrDefaultAsync(cancellationToken);
 
         if (row?.MyRole is null)
+        {
             return null;
+        }
 
         return new GroupAccess(TimeZoneInfo.FindSystemTimeZoneById(row.TimeZoneId), row.MyRole == GroupRole.Admin);
     }
@@ -262,7 +306,9 @@ public class SessionsController(
             .SingleOrDefaultAsync(s => s.Id == sessionId && s.GroupId == groupId, cancellationToken);
 
         if (session is null)
+        {
             return null;
+        }
 
         List<ParticipantResponse> queue = session.GetActiveRegistrations()
             .Select((r, index) => new ParticipantResponse(index + 1, r.UserId, r.User.DisplayName, r.RegisteredAtUtc))

@@ -68,7 +68,9 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
             .SingleOrDefaultAsync(g => g.InviteCode == inviteCode, cancellationToken);
 
         if (group is null)
+        {
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Invalid invite code.");
+        }
 
         group.AddMember(currentUser.Id);
         await db.SaveChangesAsync(cancellationToken);
@@ -82,9 +84,14 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
     {
         Group? group = await LoadGroupAsync(id, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         group.Rename(request.Name);
         group.SetTimeZone(request.TimeZoneId);
@@ -99,9 +106,14 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
     {
         Group? group = await LoadGroupAsync(id, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         group.RegenerateInviteCode();
         await db.SaveChangesAsync(cancellationToken);
@@ -115,7 +127,9 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
     {
         Group? group = await LoadGroupAsync(id, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
 
         group.RemoveMember(currentUser.Id);
         await CancelUpcomingSignUpsAsync(id, currentUser.Id, cancellationToken);
@@ -130,9 +144,14 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
     {
         Group? group = await LoadGroupAsync(id, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         group.RemoveMember(userId);
         await CancelUpcomingSignUpsAsync(id, userId, cancellationToken);
@@ -147,9 +166,14 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
     {
         Group? group = await LoadGroupAsync(id, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         group.ChangeRole(userId, request.Role);
         await db.SaveChangesAsync(cancellationToken);
@@ -196,7 +220,9 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
 
         GroupMember? me = group?.Members.SingleOrDefault(m => m.UserId == currentUser.Id);
         if (group is null || me is null)
+        {
             return null;
+        }
 
         List<GroupMemberResponse> members = group.Members
             .OrderByDescending(m => m.Role)          // admins first

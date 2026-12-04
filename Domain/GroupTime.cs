@@ -13,7 +13,9 @@ public static class GroupTime
         DateTime local = localDate.ToDateTime(localTime, DateTimeKind.Unspecified);
 
         if (timeZone.IsInvalidTime(local))
+        {
             local = local.AddHours(1);
+        }
 
         return TimeZoneInfo.ConvertTimeToUtc(local, timeZone);
     }

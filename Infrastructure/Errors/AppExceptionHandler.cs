@@ -28,7 +28,9 @@ public class AppExceptionHandler(IProblemDetailsService problemDetailsService) :
         };
 
         if (statusCode == 0)
+        {
             return false;
+        }
 
         httpContext.Response.StatusCode = statusCode;
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext

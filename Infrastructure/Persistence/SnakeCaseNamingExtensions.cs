@@ -17,7 +17,9 @@ public static partial class SnakeCaseNamingExtensions
         {
             string? tableName = entity.GetTableName();
             if (tableName is not null)
+            {
                 entity.SetTableName(ToSnakeCase(tableName));
+            }
 
             foreach (IMutableProperty property in entity.GetProperties())
                 property.SetColumnName(ToSnakeCase(property.GetColumnName()));

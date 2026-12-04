@@ -24,7 +24,9 @@ public class SchedulesController(AppDbContext db, ICurrentUser currentUser) : Co
     {
         Group? group = await LoadGroupAsync(groupId, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
 
         List<Schedule> schedules = await db.Schedules
             .AsNoTracking()
@@ -43,7 +45,9 @@ public class SchedulesController(AppDbContext db, ICurrentUser currentUser) : Co
     {
         Group? group = await LoadGroupAsync(groupId, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
 
         Schedule? schedule = await LoadScheduleAsync(groupId, scheduleId, cancellationToken);
         return schedule is null ? ScheduleNotFound() : ScheduleResponse.From(schedule);
@@ -55,9 +59,14 @@ public class SchedulesController(AppDbContext db, ICurrentUser currentUser) : Co
     {
         Group? group = await LoadGroupAsync(groupId, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         Schedule schedule = new(
             groupId,
@@ -79,13 +88,20 @@ public class SchedulesController(AppDbContext db, ICurrentUser currentUser) : Co
     {
         Group? group = await LoadGroupAsync(groupId, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         Schedule? schedule = await LoadScheduleAsync(groupId, scheduleId, cancellationToken);
         if (schedule is null)
+        {
             return ScheduleNotFound();
+        }
 
         schedule.Update(
             request.DayOfWeek,
@@ -114,18 +130,29 @@ public class SchedulesController(AppDbContext db, ICurrentUser currentUser) : Co
     {
         Group? group = await LoadGroupAsync(groupId, cancellationToken);
         if (group is null || !group.IsMember(currentUser.Id))
+        {
             return GroupNotFound();
+        }
+
         if (!group.IsAdmin(currentUser.Id))
+        {
             return AdminOnly();
+        }
 
         Schedule? schedule = await LoadScheduleAsync(groupId, scheduleId, cancellationToken);
         if (schedule is null)
+        {
             return ScheduleNotFound();
+        }
 
         if (active)
+        {
             schedule.Activate();
+        }
         else
+        {
             schedule.Deactivate();
+        }
 
         await db.SaveChangesAsync(cancellationToken);
         return ScheduleResponse.From(schedule);

@@ -29,7 +29,9 @@ public class EmailHeaderAuthenticationHandler(
     {
         string? headerValue = Request.Headers[HeaderName].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(headerValue))
+        {
             return AuthenticateResult.NoResult(); // -> 401 on endpoints with [Authorize]
+        }
 
         string email = Domain.User.NormalizeEmail(headerValue);
         CancellationToken cancellationToken = Context.RequestAborted;
@@ -75,7 +77,9 @@ public class EmailHeaderAuthenticationHandler(
     {
         string localPart = email.Split('@')[0];
         if (string.IsNullOrWhiteSpace(localPart))
+        {
             return "Player";
+        }
 
         return localPart.Length > Domain.User.DisplayNameMaxLength
             ? localPart[..Domain.User.DisplayNameMaxLength]

@@ -36,7 +36,9 @@ public class Session
     public Session(Guid groupId, Guid? scheduleId, DateTime startsAtUtc, TimeSpan duration, string location, int capacity)
     {
         if (startsAtUtc.Kind != DateTimeKind.Utc)
+        {
             throw new ArgumentException("Start time must be in UTC.", nameof(startsAtUtc));
+        }
 
         Id = Guid.CreateVersion7();
         GroupId = groupId;
@@ -73,7 +75,9 @@ public class Session
         for (int i = 0; i < active.Count; i++)
         {
             if (active[i].UserId == userId)
+            {
                 return i + 1;
+            }
         }
 
         return null;
@@ -96,7 +100,9 @@ public class Session
         if (existing is not null)
         {
             if (existing.IsActive)
+            {
                 throw new DomainException("You are already signed up for this session.");
+            }
 
             existing.Reactivate(utcNow);
             return existing;
@@ -152,16 +158,22 @@ public class Session
     private void EnsureOpen(DateTime utcNow)
     {
         if (Status == SessionStatus.Cancelled)
+        {
             throw new DomainException("This session has been cancelled.");
+        }
 
         if (utcNow >= StartsAtUtc)
+        {
             throw new DomainException("This session has already started.");
+        }
     }
 
     internal static TimeSpan ValidateDuration(TimeSpan duration)
     {
         if (duration < MinDuration || duration > MaxDuration)
+        {
             throw new ArgumentException($"Duration must be between {MinDuration} and {MaxDuration}.", nameof(duration));
+        }
 
         return duration;
     }
@@ -169,11 +181,15 @@ public class Session
     internal static string ValidateLocation(string location)
     {
         if (string.IsNullOrWhiteSpace(location))
+        {
             throw new ArgumentException("Location must not be empty.", nameof(location));
+        }
 
         string trimmed = location.Trim();
         if (trimmed.Length > LocationMaxLength)
+        {
             throw new ArgumentException($"Location can have at most {LocationMaxLength} characters.", nameof(location));
+        }
 
         return trimmed;
     }
@@ -181,7 +197,9 @@ public class Session
     internal static int ValidateCapacity(int capacity)
     {
         if (capacity < MinCapacity || capacity > MaxCapacity)
+        {
             throw new ArgumentException($"Capacity must be between {MinCapacity} and {MaxCapacity}.", nameof(capacity));
+        }
 
         return capacity;
     }

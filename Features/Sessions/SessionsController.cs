@@ -190,7 +190,7 @@ public class SessionsController(
         return (await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken))!;
     }
 
-    /// <summary>Admin: cancels the session (e.g. hall unavailable). It won't be recreated by the generator.</summary>
+    /// <summary>Admin: cancels the session (e.g. hall unavailable). Sign-ups are kept in case it is reopened.</summary>
     [HttpPost("{sessionId:guid}/cancel")]
     public async Task<ActionResult<SessionDetailsResponse>> Cancel(Guid groupId, Guid sessionId, CancellationToken cancellationToken)
     {
@@ -212,6 +212,33 @@ public class SessionsController(
         }
 
         session.Cancel();
+        await db.SaveChangesAsync(cancellationToken);
+
+        return (await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken))!;
+    }
+
+    /// <summary>Admin: undoes a cancellation. The line-up comes back as it was.</summary>
+    [HttpPost("{sessionId:guid}/reopen")]
+    public async Task<ActionResult<SessionDetailsResponse>> Reopen(Guid groupId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
+        if (access is null)
+        {
+            return GroupNotFound();
+        }
+
+        if (!access.IsAdmin)
+        {
+            return AdminOnly();
+        }
+
+        Session? session = await LoadSessionAsync(groupId, sessionId, cancellationToken);
+        if (session is null)
+        {
+            return SessionNotFound();
+        }
+
+        session.Reopen(UtcNow());
         await db.SaveChangesAsync(cancellationToken);
 
         return (await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken))!;

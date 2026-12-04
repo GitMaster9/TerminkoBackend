@@ -122,15 +122,41 @@ public class Session
     {
         EnsureOpen(utcNow);
 
-        Registration registration = _registrations.SingleOrDefault(r => r.UserId == userId && r.IsActive)
-            ?? throw new DomainException("You are not signed up for this session.");
+        if (!_registrations.Any(r => r.UserId == userId && r.IsActive))
+        {
+            throw new DomainException("You are not signed up for this session.");
+        }
+
+        return CancelRegistration(userId, utcNow);
+    }
+
+    /// <summary>
+    /// Takes a player who left the group (or was removed) off the line-up.
+    /// Unlike <see cref="Unregister"/> it also works on a cancelled session,
+    /// so reopening that session doesn't bring back someone who is no longer a member.
+    /// Does nothing if the player isn't signed up.
+    /// </summary>
+    public Guid? RemovePlayer(Guid userId, DateTime utcNow)
+    {
+        if (!_registrations.Any(r => r.UserId == userId && r.IsActive))
+        {
+            return null;
+        }
+
+        return CancelRegistration(userId, utcNow);
+    }
+
+    private Guid? CancelRegistration(Guid userId, DateTime utcNow)
+    {
+        Registration registration = _registrations.Single(r => r.UserId == userId && r.IsActive);
 
         bool wasConfirmed = IsConfirmed(userId);
         Registration? firstWaiting = GetWaitlist().FirstOrDefault();
 
         registration.Cancel(utcNow);
 
-        return wasConfirmed ? firstWaiting?.UserId : null;
+        // Moving up only matters if the session is actually going to happen.
+        return wasConfirmed && Status == SessionStatus.Scheduled ? firstWaiting?.UserId : null;
     }
 
     // ---- Admin actions ----
@@ -145,9 +171,29 @@ public class Session
         Capacity = ValidateCapacity(capacity);
     }
 
+    /// <summary>
+    /// Calls the session off. Sign-ups are kept as they are,
+    /// so <see cref="Reopen"/> brings the line-up back unchanged.
+    /// </summary>
     public void Cancel()
     {
         Status = SessionStatus.Cancelled;
+    }
+
+    /// <summary>Undoes a cancellation, as long as the session hasn't started yet.</summary>
+    public void Reopen(DateTime utcNow)
+    {
+        if (Status != SessionStatus.Cancelled)
+        {
+            throw new DomainException("This session isn't cancelled.");
+        }
+
+        if (utcNow >= StartsAtUtc)
+        {
+            throw new DomainException("This session has already started.");
+        }
+
+        Status = SessionStatus.Scheduled;
     }
 
     // ---- Rules ----

@@ -152,4 +152,12 @@ X-User-Email: ivan@test.com
 POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/cancel
 X-User-Email: ivan@test.com
 
+### Admin reopens the cancelled session (sign-ups come back)
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/reopen
+X-User-Email: ivan@test.com
+
+### Admin deletes the whole group (members, schedules, sessions, sign-ups). Can't be undone!
+DELETE {{TerminkoBackend_HostAddress}}/groups/{{groupId}}
+X-User-Email: ivan@test.com
+
 ###

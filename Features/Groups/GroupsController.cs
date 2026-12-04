@@ -121,7 +121,33 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
         return new InviteCodeResponse(group.InviteCode);
     }
 
-    /// <summary>Leaves the group. The last admin has to promote someone first.</summary>
+    /// <summary>
+    /// Admin: deletes the group with everything in it: members, schedules,
+    /// sessions and sign-ups, past ones included. This can't be undone.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        Group? group = await LoadGroupAsync(id, cancellationToken);
+        if (group is null || !group.IsMember(currentUser.Id))
+        {
+            return GroupNotFound();
+        }
+
+        if (!group.IsAdmin(currentUser.Id))
+        {
+            return AdminOnly();
+        }
+
+        // The database removes the group's members, schedules, sessions and
+        // registrations with it (ON DELETE CASCADE).
+        db.Groups.Remove(group);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
+    }
+
+    /// <summary>Leaves the group. The last admin has to promote someone first (or delete the group).</summary>
     [HttpPost("{id:guid}/leave")]
     public async Task<IActionResult> Leave(Guid id, CancellationToken cancellationToken)
     {
@@ -185,7 +211,8 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
 
     /// <summary>
     /// A player who is no longer in the group can't play: cancel their sign-ups
-    /// for upcoming sessions, so the waiting list moves up.
+    /// for upcoming sessions (cancelled ones too, in case they are reopened),
+    /// so the waiting list moves up.
     /// </summary>
     private async Task CancelUpcomingSignUpsAsync(Guid groupId, Guid userId, CancellationToken cancellationToken)
     {
@@ -194,13 +221,14 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
         List<Session> sessions = await db.Sessions
             .Include(s => s.Registrations)
             .Where(s => s.GroupId == groupId
-                        && s.Status == SessionStatus.Scheduled
                         && s.StartsAtUtc > utcNow
                         && s.Registrations.Any(r => r.UserId == userId && r.Status == RegistrationStatus.Active))
             .ToListAsync(cancellationToken);
 
         foreach (Session session in sessions)
-            session.Unregister(userId, utcNow);
+        {
+            session.RemovePlayer(userId, utcNow);
+        }
     }
 
     /// <summary>Loads the group with its members, tracked, for changes.</summary>

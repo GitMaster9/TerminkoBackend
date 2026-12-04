@@ -113,7 +113,7 @@ public class Group
     {
         if (member.IsAdmin && _members.Count(m => m.IsAdmin) == 1)
         {
-            throw new DomainException("The group must have at least one admin. Promote another member first.");
+            throw new DomainException("The group must have at least one admin. Promote another member first, or delete the group.");
         }
     }
 

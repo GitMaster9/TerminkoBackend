@@ -160,4 +160,16 @@ X-User-Email: ivan@test.com
 DELETE {{TerminkoBackend_HostAddress}}/groups/{{groupId}}
 X-User-Email: ivan@test.com
 
+### My upcoming sessions across all groups (for the "Your next game" card)
+GET {{TerminkoBackend_HostAddress}}/me/sessions
+X-User-Email: marko@test.com
+
+### ...plus open sessions I haven't signed up for yet
+GET {{TerminkoBackend_HostAddress}}/me/sessions?includeOpen=true
+X-User-Email: marko@test.com
+
+### Preview a group before joining (paste the invite code)
+GET {{TerminkoBackend_HostAddress}}/invites/PASTE_CODE
+X-User-Email: ana@test.com
+
 ###

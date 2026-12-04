@@ -1,4 +1,5 @@
 using TerminkoBackend.Domain;
+using TerminkoBackend.Features.Sessions;
 
 namespace TerminkoBackend.Features.Groups;
 
@@ -15,11 +16,21 @@ public record ChangeMemberRoleRequest(GroupRole Role);
 
 // ---- Responses ----
 
+/// <param name="NextSession">The earliest open session that hasn't started yet; null when none is open.</param>
 public record GroupSummaryResponse(
     Guid Id,
     string Name,
     GroupRole MyRole,
-    int MemberCount);
+    int MemberCount,
+    NextSessionResponse? NextSession);
+
+public record NextSessionResponse(
+    Guid SessionId,
+    DateTimeOffset StartsAt,
+    int Capacity,
+    int ConfirmedCount,
+    int WaitlistCount,
+    MyParticipationResponse Me);
 
 public record GroupDetailsResponse(
     Guid Id,

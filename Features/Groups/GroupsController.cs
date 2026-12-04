@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TerminkoBackend.Domain;
 using TerminkoBackend.Infrastructure.Auth;
 using TerminkoBackend.Infrastructure.Persistence;
+using static TerminkoBackend.Features.Sessions.SessionMapping;
 
 namespace TerminkoBackend.Features.Groups;
 
@@ -19,21 +20,56 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
 {
     private const string DefaultTimeZoneId = "Europe/Zagreb";
 
-    /// <summary>Groups I'm a member of.</summary>
+    /// <summary>Groups I'm a member of, each with its next open session.</summary>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<GroupSummaryResponse>>> GetMyGroups(CancellationToken cancellationToken)
     {
         Guid me = currentUser.Id;
+        DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
-        List<GroupSummaryResponse> groups = await (
+        List<MyGroupRow> groups = await (
                 from member in db.GroupMembers
                 where member.UserId == me
                 join g in db.Groups on member.GroupId equals g.Id
                 orderby g.Name
-                select new GroupSummaryResponse(g.Id, g.Name, member.Role, g.Members.Count))
+                select new MyGroupRow(g.Id, g.Name, member.Role, g.Members.Count, g.TimeZoneId))
             .ToListAsync(cancellationToken);
 
-        return groups;
+        List<Guid> groupIds = groups.Select(g => g.Id).ToList();
+
+        // Open sessions that haven't started yet; the earliest one per group is its "next".
+        List<Session> upcoming = await db.Sessions
+            .AsNoTracking()
+            .Include(s => s.Registrations)
+            .Where(s => groupIds.Contains(s.GroupId)
+                        && s.Status == SessionStatus.Scheduled
+                        && s.StartsAtUtc > utcNow)
+            .ToListAsync(cancellationToken);
+
+        Dictionary<Guid, Session> nextByGroup = upcoming
+            .GroupBy(s => s.GroupId)
+            .ToDictionary(g => g.Key, g => g.MinBy(s => s.StartsAtUtc)!);
+
+        return groups
+            .Select(g =>
+            {
+                NextSessionResponse? next = null;
+                if (nextByGroup.TryGetValue(g.Id, out Session? session))
+                {
+                    TimeZoneInfo timeZone = TimeZoneInfo.FindSystemTimeZoneById(g.TimeZoneId);
+                    (int confirmed, int waiting) = CountLineUp(session);
+                    next = new NextSessionResponse(
+                        session.Id,
+                        ToGroupTime(session.StartsAtUtc, timeZone),
+                        session.Capacity,
+                        confirmed,
+                        waiting,
+                        GetMyParticipation(session, me));
+                }
+
+                return new GroupSummaryResponse(g.Id, g.Name, g.MyRole, g.MemberCount, next);
+            })
+            .ToList();
     }
 
     /// <summary>Group details with its members.</summary>
@@ -260,6 +296,8 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimePro
 
         return new GroupDetailsResponse(group.Id, group.Name, group.TimeZoneId, group.InviteCode, me.Role, members);
     }
+
+    private sealed record MyGroupRow(Guid Id, string Name, GroupRole MyRole, int MemberCount, string TimeZoneId);
 
     private ObjectResult GroupNotFound() =>
         Problem(statusCode: StatusCodes.Status404NotFound, title: "Group not found.");

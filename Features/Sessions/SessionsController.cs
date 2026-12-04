@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TerminkoBackend.Domain;
 using TerminkoBackend.Infrastructure.Auth;
 using TerminkoBackend.Infrastructure.Persistence;
+using static TerminkoBackend.Features.Sessions.SessionMapping;
 
 namespace TerminkoBackend.Features.Sessions;
 
@@ -355,24 +356,7 @@ public class SessionsController(
             queue.Skip(session.Capacity).ToList());
     }
 
-    // ---- Mapping ----
-
-    private static MyParticipationResponse GetMyParticipation(Session session, Guid userId)
-    {
-        int? position = session.GetPosition(userId);
-
-        ParticipationStatus status = position switch
-        {
-            null => ParticipationStatus.NotSignedUp,
-            _ when position <= session.Capacity => ParticipationStatus.Confirmed,
-            _ => ParticipationStatus.Waitlisted
-        };
-
-        return new MyParticipationResponse(status, position);
-    }
-
-    private static DateTimeOffset ToGroupTime(DateTime utc, TimeZoneInfo timeZone) =>
-        TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), timeZone);
+    // ---- Helpers ----
 
     private DateTime UtcNow() => timeProvider.GetUtcNow().UtcDateTime;
 

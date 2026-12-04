@@ -15,7 +15,7 @@ namespace TerminkoBackend.Features.Groups;
 [ApiController]
 [Authorize]
 [Route("groups")]
-public class GroupsController(AppDbContext db, ICurrentUser currentUser) : ControllerBase
+public class GroupsController(AppDbContext db, ICurrentUser currentUser, TimeProvider timeProvider) : ControllerBase
 {
     private const string DefaultTimeZoneId = "Europe/Zagreb";
 
@@ -118,6 +118,7 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser) : Contr
             return GroupNotFound();
 
         group.RemoveMember(currentUser.Id);
+        await CancelUpcomingSignUpsAsync(id, currentUser.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         return NoContent();
@@ -134,6 +135,7 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser) : Contr
             return AdminOnly();
 
         group.RemoveMember(userId);
+        await CancelUpcomingSignUpsAsync(id, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         return NoContent();
@@ -156,6 +158,26 @@ public class GroupsController(AppDbContext db, ICurrentUser currentUser) : Contr
     }
 
     // ---- Helpers ----
+
+    /// <summary>
+    /// A player who is no longer in the group can't play: cancel their sign-ups
+    /// for upcoming sessions, so the waiting list moves up.
+    /// </summary>
+    private async Task CancelUpcomingSignUpsAsync(Guid groupId, Guid userId, CancellationToken cancellationToken)
+    {
+        DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
+
+        List<Session> sessions = await db.Sessions
+            .Include(s => s.Registrations)
+            .Where(s => s.GroupId == groupId
+                        && s.Status == SessionStatus.Scheduled
+                        && s.StartsAtUtc > utcNow
+                        && s.Registrations.Any(r => r.UserId == userId && r.Status == RegistrationStatus.Active))
+            .ToListAsync(cancellationToken);
+
+        foreach (Session session in sessions)
+            session.Unregister(userId, utcNow);
+    }
 
     /// <summary>Loads the group with its members, tracked, for changes.</summary>
     private Task<Group?> LoadGroupAsync(Guid id, CancellationToken cancellationToken) =>

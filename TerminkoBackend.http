@@ -85,3 +85,39 @@ POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/schedules/{{scheduleId}}
 X-User-Email: ivan@test.com
 
 ###
+
+### Upcoming sessions of the group
+GET {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions
+X-User-Email: ivan@test.com
+
+### Line-up of one session (paste a session id)
+@sessionId = 00000000-0000-0000-0000-000000000000
+GET {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}
+X-User-Email: ivan@test.com
+
+### Ivan signs up
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/registration
+X-User-Email: ivan@test.com
+
+### Marko signs up (must be a member: run the join request first)
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/registration
+X-User-Email: marko@test.com
+
+### Ivan cancels -> Marko moves up if he was waiting
+DELETE {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/registration
+X-User-Email: ivan@test.com
+
+### Admin: capacity 2 for this session only (handy to test the waiting list)
+PUT {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/capacity
+Content-Type: application/json
+X-User-Email: ivan@test.com
+
+{
+  "capacity": 2
+}
+
+### Admin cancels the session
+POST {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/cancel
+X-User-Email: ivan@test.com
+
+###

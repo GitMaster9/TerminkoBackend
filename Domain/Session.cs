@@ -167,6 +167,9 @@ public class Session
 
     // ---- Rules ----
 
+    /// <summary>Can players still sign up or cancel?</summary>
+    public bool IsOpen(DateTime utcNow) => Status == SessionStatus.Scheduled && utcNow < StartsAtUtc;
+
     private void EnsureOpen(DateTime utcNow)
     {
         if (Status == SessionStatus.Cancelled)

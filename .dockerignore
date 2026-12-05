@@ -14,3 +14,7 @@ Dockerfile
 docker-compose.yml
 *.http
 README*
+
+# Secrets: never bake them into the image.
+.env
+.env.*

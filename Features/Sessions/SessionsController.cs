@@ -82,7 +82,8 @@ public class SessionsController(
 
     /// <summary>
     /// Admin: opens the session of a weekly schedule, so members can sign up.
-    /// Without a date it opens the next one that hasn't started yet.
+    /// Without a date it opens the next week that isn't open yet (so pressing
+    /// "open next" twice opens this week, then next week).
     /// </summary>
     [HttpPost("from-schedule")]
     public async Task<ActionResult<SessionDetailsResponse>> OpenFromSchedule(Guid groupId, OpenFromScheduleRequest request, CancellationToken cancellationToken)
@@ -106,7 +107,25 @@ public class SessionsController(
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Schedule not found.");
         }
 
-        DateOnly date = request.Date ?? schedule.GetNextDate(UtcNow(), access.TimeZone);
+        DateOnly date;
+        if (request.Date is DateOnly requestedDate)
+        {
+            date = requestedDate;
+            if (await ScheduleHasSessionOnAsync(schedule.Id, date, access.TimeZone, cancellationToken))
+            {
+                return Problem(statusCode: StatusCodes.Status409Conflict, title: "That day's session is already open (or was cancelled).");
+            }
+        }
+        else
+        {
+            // Skip weeks that are already open, even if their time was moved (e.g. 20:00 -> 20:30).
+            date = schedule.GetNextDate(UtcNow(), access.TimeZone);
+            for (int week = 0; week < 52 && await ScheduleHasSessionOnAsync(schedule.Id, date, access.TimeZone, cancellationToken); week++)
+            {
+                date = date.AddDays(7);
+            }
+        }
+
         Session session = schedule.CreateSession(date, access.TimeZone);
 
         return await OpenAsync(groupId, session, access.TimeZone, cancellationToken);
@@ -245,9 +264,12 @@ public class SessionsController(
         return (await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken))!;
     }
 
-    /// <summary>Admin: changes the capacity of this one session (the weekly schedule stays the same).</summary>
-    [HttpPut("{sessionId:guid}/capacity")]
-    public async Task<ActionResult<SessionDetailsResponse>> ChangeCapacity(Guid groupId, Guid sessionId, ChangeCapacityRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Admin: changes the date, start time, duration, location or capacity of this one session
+    /// (the weekly schedule stays the same). Sign-ups are kept.
+    /// </summary>
+    [HttpPut("{sessionId:guid}")]
+    public async Task<ActionResult<SessionDetailsResponse>> Update(Guid groupId, Guid sessionId, UpdateSessionRequest request, CancellationToken cancellationToken)
     {
         GroupAccess? access = await GetAccessAsync(groupId, cancellationToken);
         if (access is null)
@@ -266,7 +288,23 @@ public class SessionsController(
             return SessionNotFound();
         }
 
-        session.ChangeCapacity(request.Capacity, UtcNow());
+        DateTime startsAtUtc = GroupTime.ToUtc(request.Date, request.StartTime, access.TimeZone);
+
+        // Still one session per group per start time.
+        bool clash = await db.Sessions.AnyAsync(
+            s => s.GroupId == groupId && s.Id != sessionId && s.StartsAtUtc == startsAtUtc,
+            cancellationToken);
+        if (clash)
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Another session already starts at that time.");
+        }
+
+        session.UpdateDetails(
+            startsAtUtc,
+            TimeSpan.FromMinutes(request.DurationMinutes),
+            request.Location,
+            request.Capacity,
+            UtcNow());
         await db.SaveChangesAsync(cancellationToken);
 
         return (await LoadDetailsAsync(groupId, sessionId, access.TimeZone, cancellationToken))!;
@@ -295,6 +333,17 @@ public class SessionsController(
 
         SessionDetailsResponse details = (await LoadDetailsAsync(groupId, session.Id, timeZone, cancellationToken))!;
         return CreatedAtAction(nameof(Get), new { groupId, sessionId = session.Id }, details);
+    }
+
+    /// <summary>Does the schedule already have a session (open or cancelled) on that local day?</summary>
+    private Task<bool> ScheduleHasSessionOnAsync(Guid scheduleId, DateOnly date, TimeZoneInfo timeZone, CancellationToken cancellationToken)
+    {
+        DateTime dayStartUtc = GroupTime.ToUtc(date, TimeOnly.MinValue, timeZone);
+        DateTime dayEndUtc = GroupTime.ToUtc(date.AddDays(1), TimeOnly.MinValue, timeZone);
+
+        return db.Sessions.AnyAsync(
+            s => s.ScheduleId == scheduleId && s.StartsAtUtc >= dayStartUtc && s.StartsAtUtc < dayEndUtc,
+            cancellationToken);
     }
 
     // ---- Loading ----

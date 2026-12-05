@@ -162,12 +162,27 @@ public class Session
     // ---- Admin actions ----
 
     /// <summary>
-    /// Raising capacity moves players up from the waiting list automatically;
+    /// Changes when and where the session takes place, and for how many players.
+    /// Sign-ups are kept: raising capacity moves players up from the waiting list,
     /// lowering it moves the last confirmed players back onto the waiting list.
     /// </summary>
-    public void ChangeCapacity(int capacity, DateTime utcNow)
+    public void UpdateDetails(DateTime startsAtUtc, TimeSpan duration, string location, int capacity, DateTime utcNow)
     {
         EnsureOpen(utcNow);
+
+        if (startsAtUtc.Kind != DateTimeKind.Utc)
+        {
+            throw new ArgumentException("Start time must be in UTC.", nameof(startsAtUtc));
+        }
+
+        if (startsAtUtc <= utcNow)
+        {
+            throw new DomainException("A session can only be moved to a time in the future.");
+        }
+
+        StartsAtUtc = startsAtUtc;
+        Duration = ValidateDuration(duration);
+        Location = ValidateLocation(location);
         Capacity = ValidateCapacity(capacity);
     }
 

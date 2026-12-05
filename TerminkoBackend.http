@@ -139,12 +139,16 @@ X-User-Email: marko@test.com
 DELETE {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/registration
 X-User-Email: ivan@test.com
 
-### Admin: capacity 2 for this session only (handy to test the waiting list)
-PUT {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}/capacity
+### Admin edits the session: move to 20:30, other hall, 2 players (handy to test the waiting list)
+PUT {{TerminkoBackend_HostAddress}}/groups/{{groupId}}/sessions/{{sessionId}}
 Content-Type: application/json
 X-User-Email: ivan@test.com
 
 {
+  "date": "2026-12-08",
+  "startTime": "20:30",
+  "durationMinutes": 90,
+  "location": "Sports hall Trnsko, court 2",
   "capacity": 2
 }
 

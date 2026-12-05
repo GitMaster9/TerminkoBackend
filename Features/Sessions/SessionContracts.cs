@@ -11,11 +11,19 @@ public enum ParticipationStatus
 
 // ---- Requests ----
 
-public record ChangeCapacityRequest(int Capacity);
+/// <summary>Edit an open session. All fields are required (send the current value to keep one).</summary>
+/// <param name="Date">Local date in the group's time zone, e.g. "2026-12-08".</param>
+/// <param name="StartTime">Local time, e.g. "20:30".</param>
+public record UpdateSessionRequest(
+    DateOnly Date,
+    TimeOnly StartTime,
+    int DurationMinutes,
+    string Location,
+    int Capacity);
 
 /// <summary>Open a session from a weekly schedule.</summary>
 /// <param name="Date">Local date, e.g. "2026-12-08". Must fall on the schedule's day.
-/// Omit to open the next one that hasn't started yet.</param>
+/// Omit to open the next week that isn't open yet.</param>
 public record OpenFromScheduleRequest(Guid ScheduleId, DateOnly? Date);
 
 /// <summary>Open a one-off session that isn't part of a weekly schedule.</summary>

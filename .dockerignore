@@ -1,0 +1,16 @@
+# Build output and IDE files: never copy them into the image,
+# a Windows bin/obj from your PC would break the Linux build.
+**/bin/
+**/obj/
+**/.idea/
+**/.vs/
+**/*.user
+
+# Not needed to build or run the app.
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml
+*.http
+README*
